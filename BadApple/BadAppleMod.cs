@@ -19,44 +19,21 @@ namespace BadApple
         internal static BadAppleMod Instance;
         public static GlobalSettings Settings = new GlobalSettings();
 
-        private static MaskVideo video;
-        private static AudioClip music;
         private Overlay overlay;
 
         public BadAppleMod() : base("Bad Apple") { }
 
-        public override string GetVersion() => "1.0.0.0";
+        public override string GetVersion() => "1.1.0.0";
 
         public override void Initialize()
         {
             Instance = this;
             string dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
 
-            if (video == null)
-            {
-                string maskPath = Path.Combine(dir, "badapple.bam");
-                if (!File.Exists(maskPath))
-                {
-                    LogError("badapple.bam not found in " + dir);
-                    return;
-                }
-                video = MaskVideo.Load(maskPath);
-                Log($"Mask loaded: {video.FrameCount} frames {video.Width}x{video.Height}");
-            }
-
-            if (music == null)
-            {
-                string wavPath = Path.Combine(dir, "badapple.wav");
-                if (File.Exists(wavPath))
-                    music = WavLoader.Load(wavPath);
-                else
-                    LogWarn("badapple.wav not found, the mod will run without music");
-            }
-
-            var go = new GameObject("BadAppleOverlay");
+            var go = new GameObject("BadAppleController");
             Object.DontDestroyOnLoad(go);
             overlay = go.AddComponent<Overlay>();
-            overlay.Setup(video, music);
+            overlay.Setup(dir);
         }
 
         public void Unload()

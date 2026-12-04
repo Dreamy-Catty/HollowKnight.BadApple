@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,25 +14,39 @@ namespace BadApple
         private MaskVideo video;
         private AudioSource audioSource;
         private Texture2D texture;
-        private Color32[] pixels;
+        private byte[] pixels;
         private GameObject canvasObject;
         private RawImage image;
         private AspectRatioFitter fitter;
         private RectTransform leftBar, rightBar;
 
+        private string directory;
+        private bool loaded;
+        private bool failed;
+        private bool activeWorld;
         private float clock;
         private int lastFrame = -1;
 
-        public void Setup(MaskVideo video, AudioClip music)
+        public void Setup(string directory)
         {
-            this.video = video;
+            this.directory = directory;
+        }
+
+        private void LoadAssets()
+        {
+            string hdPath = Path.Combine(directory, "badapple-hd.bam");
+            bool hd = File.Exists(hdPath);
+            video = MaskVideo.Load(hd ? hdPath : Path.Combine(directory, "badapple.bam"));
+            string musicPath = Path.Combine(directory, hd ? "badapple-hd.wav" : "badapple.wav");
+            AudioClip music = File.Exists(musicPath) ? WavLoader.Load(musicPath) : null;
+            loaded = true;
 
             texture = new Texture2D(video.Width, video.Height, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
             };
-            pixels = new Color32[video.Width * video.Height];
+            pixels = new byte[video.Width * video.Height * 4];
 
             canvasObject = new GameObject("BadAppleCanvas");
             canvasObject.transform.SetParent(transform, false);
@@ -47,8 +63,6 @@ namespace BadApple
             fitter = imageObject.AddComponent<AspectRatioFitter>();
             fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fitter.aspectRatio = 4f / 3f;
-
-            // Barras negras a los lados (modo 4:3)
             leftBar = MakeBar("LeftBar");
             rightBar = MakeBar("RightBar");
 
@@ -69,9 +83,9 @@ namespace BadApple
         {
             var go = new GameObject(name);
             go.transform.SetParent(canvasObject.transform, false);
-            var img = go.AddComponent<Image>();
-            img.color = Color.black;
-            img.raycastTarget = false;
+            var bar = go.AddComponent<Image>();
+            bar.color = Color.black;
+            bar.raycastTarget = false;
             return go.GetComponent<RectTransform>();
         }
 
@@ -86,16 +100,16 @@ namespace BadApple
         public void ApplySettings()
         {
             var s = BadAppleMod.Settings;
+            if (!loaded) return;
             fitter.enabled = !s.Stretch;
-            if (s.Stretch)
-                Stretch(image.rectTransform);
+            if (s.Stretch) Stretch(image.rectTransform);
             leftBar.gameObject.SetActive(!s.Stretch);
             rightBar.gameObject.SetActive(!s.Stretch);
-            lastFrame = -1; // fuerza redibujar con el nuevo fondo
+            lastFrame = -1;
 
             if (audioSource != null)
             {
-                if (s.Music && !audioSource.isPlaying)
+                if (activeWorld && s.Music && !audioSource.isPlaying)
                 {
                     audioSource.time = Mathf.Clamp(clock, 0f, audioSource.clip.length - 0.01f);
                     audioSource.Play();
@@ -109,54 +123,63 @@ namespace BadApple
 
         private void Update()
         {
-            // Reloj: si suena la música, el video la sigue para ir sincronizado.
+            bool inWorld = InWorld();
+            if (!inWorld)
+            {
+                if (activeWorld && audioSource != null) audioSource.Pause();
+                activeWorld = false;
+                if (canvasObject != null && canvasObject.activeSelf) canvasObject.SetActive(false);
+                return;
+            }
+            if (failed) return;
+            if (!loaded)
+            {
+                try { LoadAssets(); }
+                catch (Exception e) { failed = true; BadAppleMod.Instance.LogError("Could not load Bad Apple: " + e); return; }
+            }
+            if (!activeWorld)
+            {
+                activeWorld = true;
+                canvasObject.SetActive(true);
+                ApplySettings();
+            }
             if (audioSource != null && audioSource.isPlaying)
-                clock = audioSource.time;
+                clock = audioSource.time % video.Duration;
             else
                 clock = (clock + Time.unscaledDeltaTime) % video.Duration;
 
             if (audioSource != null)
                 audioSource.volume = BadAppleMod.Settings.Volume / 10f * GameVolume();
 
-            // En el menú principal o en pausa se oculta para poder usar los menús.
-            canvasObject.SetActive(!InMenu());
-
             int frame = Mathf.Clamp((int)(clock * video.Fps), 0, video.FrameCount - 1);
             if (frame != lastFrame)
             {
                 video.Decode(frame, pixels, BadAppleMod.Settings.Background);
-                texture.SetPixels32(pixels);
+                texture.LoadRawTextureData(pixels);
                 texture.Apply(false);
                 lastFrame = frame;
             }
-
-            if (!BadAppleMod.Settings.Stretch)
-                LayoutBars();
+            if (!BadAppleMod.Settings.Stretch) LayoutBars();
         }
 
         private void LayoutBars()
         {
-            // Ancho de cada barra como fracción de la pantalla
             float screenAspect = (float)Screen.width / Screen.height;
             float side = Mathf.Max(0f, (1f - (4f / 3f) / screenAspect) / 2f);
-
-            leftBar.anchorMin = new Vector2(0f, 0f);
+            leftBar.anchorMin = Vector2.zero;
             leftBar.anchorMax = new Vector2(side, 1f);
             leftBar.offsetMin = leftBar.offsetMax = Vector2.zero;
-
             rightBar.anchorMin = new Vector2(1f - side, 0f);
-            rightBar.anchorMax = new Vector2(1f, 1f);
+            rightBar.anchorMax = Vector2.one;
             rightBar.offsetMin = rightBar.offsetMax = Vector2.zero;
         }
 
-        private static bool InMenu()
+        private static bool InWorld()
         {
             var gm = GameManager.instance;
-            if (gm == null)
-                return true;
-            return gm.gameState == GlobalEnums.GameState.MAIN_MENU
-                || gm.gameState == GlobalEnums.GameState.PAUSED
-                || gm.IsMenuScene();
+            if (gm == null || HeroController.instance == null || gm.IsMenuScene()) return false;
+            return gm.gameState == GlobalEnums.GameState.PLAYING
+                || gm.gameState == GlobalEnums.GameState.CUTSCENE;
         }
 
         private static float GameVolume()
@@ -169,8 +192,8 @@ namespace BadApple
 
         private void OnDestroy()
         {
-            if (texture != null)
-                Destroy(texture);
+            if (texture != null) Destroy(texture);
+            if (audioSource != null && audioSource.clip != null) Destroy(audioSource.clip);
         }
     }
 }
