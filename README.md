@@ -2,7 +2,7 @@
 
 Mod which plays the "Bad Apple!!" shadow-art music video on a loop over the entire game. Everything outside the silhouettes of the video is covered by the video's background; the game can only be seen through the inside of the silhouettes. 
 
-The overlay is purely visual and does not change any gameplay. It is hidden on the main menu and while the game is paused, so menus remain usable. The song keeps playing while paused, and when music is enabled the video stays synced to it.
+The overlay is purely visual and does not change any gameplay. It is hidden on the main menu and while the game is paused, so menus remain usable. Playback begins only after entering the world. The video and song pause outside gameplay, including while paused, and remain synchronized when music is enabled.
 
 Options (Options -> Mods -> Bad Apple)
 - Bad Apple: enables or disables the mod
@@ -24,7 +24,8 @@ Notes
 Files
 - `BadApple.dll`: the mod
 - `badapple.bam`: the video's silhouette mask (6572 frames, 480x360, 30 fps)
-- `badapple.wav`: the song. If this file is missing, the mod still works, without music
+- `badapple.wav`: the song for the original mask. If this file is missing, the mod still works, without music
+- `badapple-hd.bam` and `badapple-hd.wav`: optional HD mask and matching audio
 
 Credits
 - Dreamy-Catty - developer
@@ -46,7 +47,17 @@ cd BadApple
 dotnet build -c Release -p:HKManaged="path/to/Hollow Knight/hollow_knight_Data/Managed"
 ```
 
-The build copies the mod and its data files into `Managed/Mods/BadApple`.
+The build copies the mod and available data files into `Managed/Mods/BadApple`. Use `-p:SkipModInstall=true` to skip installation.
+
+### Optional HD mask
+
+To generate an antialiased 960x720 mask, use an aligned 960x720 video and the original BAM mask (requires numpy and imageio-ffmpeg):
+
+```bash
+python3 tools/convert_hd.py path/to/video.mp4 data/badapple.bam data/badapple-hd.bam
+```
+
+Place matching 16-bit PCM, 44.1 kHz stereo audio in `data/badapple-hd.wav`. The HD files are optional and are not included. The generated mask is approximate and can be large.
 
 ## License
 

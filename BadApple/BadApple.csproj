@@ -5,10 +5,10 @@
     <AssemblyName>BadApple</AssemblyName>
     <RootNamespace>BadApple</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>1.0.0.0</Version>
+    <Version>1.1.0.0</Version>
     <!-- Carpeta Managed del juego (Steam en macOS) -->
-    <HKManaged>$(HOME)/Library/Application Support/Steam/steamapps/common/Hollow Knight/hollow_knight.app/Contents/Resources/Data/Managed</HKManaged>
-    <ModDir>$(HKManaged)/Mods/BadApple</ModDir>
+    <HKManaged Condition="'$(HKManaged)' == ''">$(HOME)/Library/Application Support/Steam/steamapps/common/Hollow Knight/hollow_knight.app/Contents/Resources/Data/Managed</HKManaged>
+    <ModDir Condition="'$(ModDir)' == ''">$(HKManaged)/Mods/BadApple</ModDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,10 +25,16 @@
   </ItemGroup>
 
   <!-- Al compilar, copia el mod y los datos a la carpeta Mods del juego -->
-  <Target Name="CopyToMods" AfterTargets="Build">
+  <Target Name="CopyToMods" AfterTargets="Build" Condition="'$(SkipModInstall)' != 'true'">
     <MakeDir Directories="$(ModDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDir)" />
-    <Copy SourceFiles="../data/badapple.bam;../data/badapple.wav" DestinationFolder="$(ModDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <ModData Include="$(MSBuildProjectDirectory)/../data/badapple.bam" Condition="Exists('$(MSBuildProjectDirectory)/../data/badapple.bam')" />
+      <ModData Include="$(MSBuildProjectDirectory)/../data/badapple.wav" Condition="Exists('$(MSBuildProjectDirectory)/../data/badapple.wav')" />
+      <ModData Include="$(MSBuildProjectDirectory)/../data/badapple-hd.bam" Condition="Exists('$(MSBuildProjectDirectory)/../data/badapple-hd.bam')" />
+      <ModData Include="$(MSBuildProjectDirectory)/../data/badapple-hd.wav" Condition="Exists('$(MSBuildProjectDirectory)/../data/badapple-hd.wav')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModData)" DestinationFolder="$(ModDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>
